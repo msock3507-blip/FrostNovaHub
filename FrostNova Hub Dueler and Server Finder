@@ -1,22 +1,4 @@
---[=============================================================================
-    FrostNova UI Framework & Loader Integration (SAB - Stealer & Dueler)
-    Combined Core Loader Logic + FrostNova Glassmorphic Redesign
---=============================================================================]
-
-local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
-local RunService = game:GetService("RunService")
-local CoreGui = game:GetService("CoreGui")
-local UserInputService = game:GetService("UserInputService")
-local HttpService = game:GetService("HttpService")
-
-local Player = Players.LocalPlayer
-local PlayerGui = Player:WaitForChild("PlayerGui")
-
--- =============================================================================
--- 1. Original Core Loader, Executor Check & First-Run Setup Logic
--- =============================================================================
-local function checkExecutor()
+Local function checkExecutor()
     local execName = "unknown"
     if identifyexecutor then
         execName = tostring(identifyexecutor())
@@ -27,6 +9,7 @@ local function checkExecutor()
     return string.find(string.lower(execName), "xeno")
 end
 
+-- [[ Hàm dùng chung cho first-run check ]] --
 local FIRST_RUN_PATH = "chilli_firstrun.json"
 
 local function fileExistsGlobal(path)
@@ -37,7 +20,7 @@ local function checkFirstRun()
     if fileExistsGlobal(FIRST_RUN_PATH) then
         local ok, raw = pcall(readfile, FIRST_RUN_PATH)
         if ok and raw then
-            local ok2, data = pcall(function() return HttpService:JSONDecode(raw) end)
+            local ok2, data = pcall(function() return game:GetService("HttpService"):JSONDecode(raw) end)
             if ok2 and type(data) == "table" and data.__LuarmorDone == true then
                 return true
             end
@@ -48,21 +31,24 @@ end
 
 local function markFirstRunDone()
     pcall(function()
-        local json = HttpService:JSONEncode({ __LuarmorDone = true })
+        local json = game:GetService("HttpService"):JSONEncode({ __LuarmorDone = true })
         writefile(FIRST_RUN_PATH, json)
     end)
 end
 
+-- Check và mark NGAY LẬP TỨC trước khi load bất kỳ script nào
 local needFirstRun = not checkFirstRun()
 if needFirstRun then
-    markFirstRunDone()
+    markFirstRunDone() -- Mark done TRƯỚC để tránh vòng lặp
 end
 
 if checkExecutor() then
+    -- Load script chính
     task.spawn(function()
         loadstring(game:HttpGet("https://api.luarmor.net/files/v4/loaders/66e067f17cbfa177b7bed91c1bdcb466.lua"))()
     end)
 
+    -- Chạy first-run sau 2 giây để script chính load trước
     if needFirstRun then
         task.delay(2, function()
             pcall(function()
@@ -73,9 +59,108 @@ if checkExecutor() then
     return 
 end
 
--- Configuration handler state
+local Players       = game:GetService("Players")
+local TweenService  = game:GetService("TweenService")
+local HttpService   = game:GetService("HttpService")
+local CoreGui       = game:GetService("CoreGui")
+local LocalPlayer   = Players.LocalPlayer
+
+local function GetSafeGui()
+    if gethui then return gethui() end
+    if CoreGui then return CoreGui end
+    return LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local playerGui     = GetSafeGui() 
+
+local DISCORD_LINK  = "https://discord.gg/frostnova"
+local REMOTE_URL    = "https://raw.githubusercontent.com/tkhanhh/Spicy/refs/heads/main/loo"
+
+COLOR_BASE_BG       = COLOR_BASE_BG       or Color3.fromRGB(8, 15, 30)
+COLOR_CARD_GRAD_1   = COLOR_CARD_GRAD_1   or Color3.fromRGB(15, 23, 42)
+COLOR_CARD_GRAD_2   = COLOR_CARD_GRAD_2   or Color3.fromRGB(30, 41, 59)
+COLOR_CARD_GRAD_3   = COLOR_CARD_GRAD_3   or Color3.fromRGB(14, 116, 144)
+COLOR_STROKE_GLOW   = COLOR_STROKE_GLOW   or Color3.fromRGB(56, 189, 248)
+COLOR_STROKE_MAIN   = COLOR_STROKE_MAIN   or Color3.fromRGB(125, 211, 252)
+COLOR_SURFACE       = COLOR_SURFACE       or Color3.fromRGB(30, 41, 59)
+COLOR_SURFACE_DARK  = COLOR_SURFACE_DARK  or Color3.fromRGB(15, 23, 42)
+COLOR_TEAL_ON       = COLOR_TEAL_ON       or Color3.fromRGB(56, 189, 248)
+COLOR_TEXT          = COLOR_TEXT          or Color3.fromRGB(241, 245, 249)
+COLOR_TEXT_MUTED    = COLOR_TEXT_MUTED    or Color3.fromRGB(148, 163, 184)
+
+local _makeCard = (type(makeCard) == "function") and makeCard or function(parent, sizeUDim2)
+    local frame = Instance.new('Frame')
+    frame.BackgroundColor3 = COLOR_BASE_BG
+    frame.BackgroundTransparency = 0.1
+    frame.BorderSizePixel = 0
+    frame.Size = sizeUDim2
+    frame.Parent = parent
+    
+    local corner = Instance.new('UICorner', frame)
+    corner.CornerRadius = UDim.new(0, 16)
+    
+    local g = Instance.new('UIGradient', frame)
+    g.Rotation = 45
+    g.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.00, COLOR_CARD_GRAD_1),
+        ColorSequenceKeypoint.new(0.50, COLOR_CARD_GRAD_2),
+        ColorSequenceKeypoint.new(1.00, COLOR_CARD_GRAD_3),
+    })
+    
+    local s1 = Instance.new('UIStroke', frame)
+    s1.Thickness = 6
+    s1.Transparency = 0.75
+    s1.LineJoinMode = Enum.LineJoinMode.Round
+    s1.Color = COLOR_STROKE_GLOW
+    
+    local s2 = Instance.new('UIStroke', frame)
+    s2.Thickness = 1.5
+    s2.Transparency = 0.25
+    s2.LineJoinMode = Enum.LineJoinMode.Round
+    s2.Color = COLOR_STROKE_MAIN
+    
+    return frame
+end
+
+local _makeTopBar = (type(makeTopBar) == "function") and makeTopBar or function(parent, titleText)
+    local bar = Instance.new('Frame')
+    bar.Parent = parent
+    bar.BackgroundColor3 = COLOR_SURFACE_DARK
+    bar.BackgroundTransparency = 0.4
+    bar.BorderSizePixel = 0
+    bar.Size = UDim2.new(1, -24, 0, 46)
+    bar.Position = UDim2.new(0, 12, 0, 12)
+    
+    local corner = Instance.new('UICorner', bar)
+    corner.CornerRadius = UDim.new(0, 12)
+    
+    local stroke = Instance.new('UIStroke', bar)
+    stroke.Thickness = 1
+    stroke.Transparency = 0.5
+    stroke.Color = COLOR_STROKE_MAIN
+
+    local lbl = Instance.new('TextLabel')
+    lbl.Parent = bar
+    lbl.BackgroundTransparency = 1
+    lbl.Position = UDim2.new(0, 14, 0, 0)
+    lbl.Size = UDim2.new(1, -28, 1, 0)
+    lbl.Font = Enum.Font.GothamBold
+    lbl.Text = titleText
+    lbl.TextXAlignment = Enum.TextXAlignment.Center
+    lbl.TextSize = 16
+    lbl.TextColor3 = COLOR_TEXT
+    
+    local grad = Instance.new('UIGradient', lbl)
+    grad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(224, 242, 254)),
+        ColorSequenceKeypoint.new(0.50, Color3.fromRGB(56, 189, 248)),
+        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(186, 230, 253)),
+    })
+    return bar
+end
+
 config = config or {}
-local CONFIG_PATH = CONFIG_PATH or "chilli_config.json"
+local CONFIG_PATH = CONFIG_PATH or "frostnova_config.json"
 
 local function fileExists(path)
     return (isfile and pcall(isfile, path) and isfile(path)) or false
@@ -118,8 +203,7 @@ end
 
 loadConfigHard()
 
-local firstShownFlag = (config.__ChilliHubDiscordShown == true)
-local REMOTE_URL = "https://raw.githubusercontent.com/tkhanhh/Spicy/refs/heads/main/loo"
+local firstShownFlag = (config.__FrostNovaHubShown == true)
 
 local function runRemote()
     pcall(function()
@@ -141,7 +225,7 @@ if firstShownFlag then
     return
 end
 
-config.__ChilliHubDiscordShown = true
+config.__FrostNovaHubShown = true
 saveConfigHard()
 runRemote()
 
@@ -153,181 +237,103 @@ if needFirstRun then
     end)
 end
 
--- =============================================================================
--- 2. FrostNova UI Overhaul & Dynamic Scaling Framework
--- =============================================================================
-local function GetSafeGui()
-    if gethui then return gethui() end
-    if CoreGui then return CoreGui end
-    return PlayerGui
-end
+local hubGui = Instance.new("ScreenGui")
+hubGui.Name = "FrostNovaHub"
+hubGui.IgnoreGuiInset = true
+hubGui.ResetOnSpawn = false
+hubGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
+hubGui.AutoLocalize = false
+hubGui.Parent = playerGui
 
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "FrostNovaHubDiscord"
-ScreenGui.IgnoreGuiInset = true
-ScreenGui.ResetOnSpawn = false
-ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ScreenGui.Parent = GetSafeGui()
+local card = _makeCard(hubGui, UDim2.fromOffset(400, 240))
+card.AnchorPoint = Vector2.new(0.5, 0.5)
+card.Position = UDim2.new(0.5, 0, 0.5, 0)
+card.BackgroundTransparency = 0.15
 
--- FrostNova Theme Palette
-local Theme = {
-    White = Color3.fromRGB(255, 255, 255),
-    IceBlue = Color3.fromRGB(180, 225, 255),
-    DeepNavy = Color3.fromRGB(12, 18, 30),
-    CardNavy = Color3.fromRGB(18, 26, 42),
-    SoftCyan = Color3.fromRGB(0, 210, 255),
-    CyanGlow = Color3.fromRGB(0, 160, 255),
-    TextMuted = Color3.fromRGB(140, 160, 190),
-    BorderGlass = Color3.fromRGB(255, 255, 255),
-}
+local top = _makeTopBar(card, "❄️ FrostNova Hub")
 
--- Main Window Card with Frosted Glass Styling
-local MainFrame = Instance.new("Frame")
-MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 400, 0, 240)
-MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-MainFrame.Position = UDim2.new(0.5, 0, 0.34, 0)
-MainFrame.BackgroundColor3 = Theme.DeepNavy
-MainFrame.BackgroundTransparency = 0.15
-MainFrame.BorderSizePixel = 0
-MainFrame.ClipsDescendants = true
-MainFrame.Parent = ScreenGui
+local closeBtn = Instance.new("TextButton")
+closeBtn.Parent = top
+closeBtn.BackgroundColor3 = COLOR_SURFACE
+closeBtn.BackgroundTransparency = 0.3
+closeBtn.AutoButtonColor = true
+closeBtn.BorderSizePixel = 0
+closeBtn.Text = "✕"
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 13
+closeBtn.TextColor3 = COLOR_TEXT
+closeBtn.Size = UDim2.fromOffset(30, 30)
+closeBtn.Position = UDim2.new(1, -35, 0.5, -15)
 
-local MainCorner = Instance.new("UICorner")
-MainCorner.CornerRadius = UDim.new(0, 16)
-MainCorner.Parent = MainFrame
+local closeCorner = Instance.new("UICorner", closeBtn)
+closeCorner.CornerRadius = UDim.new(0, 8)
 
-local MainStroke = Instance.new("UIStroke")
-MainStroke.Color = Theme.SoftCyan
-MainStroke.Transparency = 0.5
-MainStroke.Thickness = 1.5
-MainStroke.Parent = MainFrame
+local closeStroke = Instance.new("UIStroke", closeBtn)
+closeStroke.Thickness = 1
+closeStroke.Transparency = 0.3
+closeStroke.Color = COLOR_STROKE_MAIN
 
-local MainGradient = Instance.new("UIGradient")
-MainGradient.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(20, 32, 54)),
-    ColorSequenceKeypoint.new(1, Color3.fromRGB(8, 12, 20))
+local body = Instance.new("TextLabel")
+body.Parent = card
+body.BackgroundTransparency = 1
+body.Position = UDim2.new(0, 20, 0, 70)
+body.Size = UDim2.new(1, -40, 0, 76)
+body.Text = "Welcome to FrostNova Hub\nHigh Performance Execution Suite\nAdvanced Features & Security"
+body.TextWrapped = true
+body.Font = Enum.Font.GothamMedium
+body.TextSize = 15
+body.TextXAlignment = Enum.TextXAlignment.Center
+body.TextYAlignment = Enum.TextYAlignment.Center
+body.TextColor3 = COLOR_TEXT
+
+local copyBtn = Instance.new("TextButton")
+copyBtn.Parent = card
+copyBtn.Size = UDim2.new(1, -28, 0, 42)
+copyBtn.Position = UDim2.new(0, 14, 1, -72)
+copyBtn.BackgroundColor3 = COLOR_TEAL_ON
+copyBtn.BackgroundTransparency = 0.1
+copyBtn.BorderSizePixel = 0
+copyBtn.Text = "Join FrostNova Portal"
+copyBtn.Font = Enum.Font.GothamBold
+copyBtn.TextSize = 15
+copyBtn.TextColor3 = Color3.fromRGB(15, 23, 42)
+
+local copyGradient = Instance.new("UIGradient", copyBtn)
+copyGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(56, 189, 248)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 165, 233))
 })
-MainGradient.Rotation = 45
-MainGradient.Parent = MainFrame
 
--- Top Bar / Title Bar (Draggable Area)
-local TopBar = Instance.new("Frame")
-TopBar.Name = "TopBar"
-TopBar.Size = UDim2.new(1, 0, 0, 44)
-TopBar.BackgroundTransparency = 1
-TopBar.Parent = MainFrame
+local copyCorner = Instance.new("UICorner", copyBtn)
+copyCorner.CornerRadius = UDim.new(0, 12)
 
-local TitleLabel = Instance.new("TextLabel")
-TitleLabel.Name = "TitleLabel"
-TitleLabel.Size = UDim2.new(1, -50, 1, 0)
-TitleLabel.Position = UDim2.new(0, 16, 0, 0)
-TitleLabel.BackgroundTransparency = 1
-TitleLabel.Font = Enum.Font.GothamBold
-TitleLabel.Text = "❄ Chilli Hub Discord"
-TitleLabel.TextColor3 = Theme.White
-TitleLabel.TextSize = 16
-TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-TitleLabel.Parent = TopBar
+local cpStroke = Instance.new("UIStroke", copyBtn)
+cpStroke.Thickness = 1
+cpStroke.Transparency = 0.2
+cpStroke.Color = COLOR_STROKE_MAIN
 
-local TitleGradient = Instance.new("UIGradient")
-TitleGradient.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(34, 211, 238)),
-    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(255, 255, 255)),
-    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(99, 102, 241)),
-})
-TitleGradient.Parent = TitleLabel
+local linkBtn = Instance.new("TextButton")
+linkBtn.Parent = card
+linkBtn.BackgroundTransparency = 1
+linkBtn.BorderSizePixel = 0
+linkBtn.Position = UDim2.new(0, 14, 1, -24)
+linkBtn.Size = UDim2.new(1, -28, 0, 18)
+linkBtn.Text = "frostnova.hub/secure"
+linkBtn.Font = Enum.Font.GothamBold
+linkBtn.TextSize = 12
+linkBtn.TextColor3 = COLOR_STROKE_MAIN
+linkBtn.AutoButtonColor = true
 
--- Close Button (Frosted Style)
-local CloseButton = Instance.new("TextButton")
-CloseButton.Name = "CloseButton"
-CloseButton.Size = UDim2.new(0, 28, 0, 28)
-CloseButton.Position = UDim2.new(1, -34, 0.5, -14)
-CloseButton.BackgroundColor3 = Color3.fromRGB(235, 80, 80)
-CloseButton.BackgroundTransparency = 0.2
-CloseButton.Text = "×"
-CloseButton.TextColor3 = Theme.White
-CloseButton.TextSize = 18
-CloseButton.Font = Enum.Font.GothamBold
-CloseButton.Parent = TopBar
-
-Instance.new("UICorner", CloseButton).CornerRadius = UDim.new(1, 0)
-local CloseStroke = Instance.new("UIStroke")
-CloseStroke.Thickness = 1
-CloseStroke.Transparency = 0.25
-CloseStroke.Color = Theme.BorderGlass
-CloseStroke.Parent = CloseButton
-
--- Content Body Container
-local BodyContent = Instance.new("TextLabel")
-BodyContent.Parent = MainFrame
-BodyContent.BackgroundTransparency = 1
-BodyContent.Position = UDim2.new(0, 18, 0, 56)
-BodyContent.Size = UDim2.new(1, -36, 0, 64)
-BodyContent.Text = "Join to find secret servers\nGet update announcements\nEnter giveaways"
-BodyContent.TextWrapped = true
-BodyContent.Font = Enum.Font.GothamMedium
-BodyContent.TextSize = 14
-BodyContent.TextXAlignment = Enum.TextXAlignment.Center
-BodyContent.TextYAlignment = Enum.TextYAlignment.Center
-BodyContent.TextColor3 = Theme.IceBlue
-
--- Copy Invite Button
-local CopyBtn = Instance.new("TextButton")
-CopyBtn.Parent = MainFrame
-CopyBtn.Size = UDim2.new(1, -28, 0, 40)
-CopyBtn.Position = UDim2.new(0, 14, 1, -82)
-CopyBtn.BackgroundColor3 = Theme.SoftCyan
-CopyBtn.BackgroundTransparency = 0.15
-CopyBtn.Text = "📋 Copy Discord Invite"
-CopyBtn.Font = Enum.Font.GothamBold
-CopyBtn.TextSize = 14
-CopyBtn.TextColor3 = Theme.DeepNavy
-CopyBtn.AutoButtonColor = false
-
-Instance.new("UICorner", CopyBtn).CornerRadius = UDim.new(0, 12)
-local CopyStroke = Instance.new("UIStroke")
-CopyStroke.Thickness = 1
-CopyStroke.Transparency = 0.15
-CopyStroke.Color = Theme.BorderGlass
-CopyStroke.Parent = CopyBtn
-
-CopyBtn.MouseEnter:Connect(function()
-    TweenService:Create(CopyBtn, TweenInfo.new(0.2), {BackgroundTransparency = 0}):Play()
-end)
-CopyBtn.MouseLeave:Connect(function()
-    TweenService:Create(CopyBtn, TweenInfo.new(0.2), {BackgroundTransparency = 0.15}):Play()
-end)
-
--- Direct Clickable Link Text
-local LinkBtn = Instance.new("TextButton")
-LinkBtn.Parent = MainFrame
-LinkBtn.BackgroundTransparency = 1
-LinkBtn.BorderSizePixel = 0
-LinkBtn.Position = UDim2.new(0, 14, 1, -34)
-LinkBtn.Size = UDim2.new(1, -28, 0, 18)
-LinkBtn.Text = "discord.gg/chilli-hub"
-LinkBtn.Font = Enum.Font.GothamBold
-LinkBtn.TextSize = 13
-LinkBtn.TextColor3 = Theme.White
-LinkBtn.AutoButtonColor = true
-
--- Toast Feedback Notification Status
-local Toast = Instance.new("TextLabel")
-Toast.Parent = MainFrame
-Toast.BackgroundTransparency = MainFrame.BackgroundTransparency
-Toast.Position = UDim2.new(0, 14, 1, -58)
-Toast.Size = UDim2.new(1, -28, 0, 16)
-Toast.Text = ""
-Toast.Font = Enum.Font.Gotham
-Toast.TextSize = 12
-Toast.TextXAlignment = Enum.TextXAlignment.Center
-Toast.TextColor3 = Theme.TextMuted
-
--- =============================================================================
--- 3. Clipboard Functionality & Interactive Event Triggers
--- =============================================================================
-local DISCORD_LINK = "https://discord.gg/chilli-hub"
+local toast = Instance.new("TextLabel")
+toast.Parent = card
+toast.BackgroundTransparency = 1
+toast.Position = UDim2.new(0, 14, 1, -50)
+toast.Size = UDim2.new(1, -28, 0, 16)
+toast.Text = ""
+toast.Font = Enum.Font.Gotham
+toast.TextSize = 12
+toast.TextXAlignment = Enum.TextXAlignment.Center
+toast.TextColor3 = COLOR_TEXT_MUTED
 
 local function copyToClipboard(text)
     if type(text) ~= "string" then return false end
@@ -337,75 +343,49 @@ local function copyToClipboard(text)
     return false
 end
 
-CopyBtn.MouseButton1Click:Connect(function()
-    local originalSize = CopyBtn.Size
-    TweenService:Create(CopyBtn, TweenInfo.new(0.1), {Size = originalSize - UDim2.new(0, 4, 0, 2)}):Play()
-    task.wait(0.1)
-    TweenService:Create(CopyBtn, TweenInfo.new(0.1), {Size = originalSize}):Play()
-
+copyBtn.MouseButton1Click:Connect(function()
     if copyToClipboard(DISCORD_LINK) then
-        Toast.Text = "✨ Invite link successfully copied!"
+        toast.Text = "FrostNova portal link copied."
     else
-        Toast.Text = "📋 Clipboard unsupported. Link: " .. DISCORD_LINK
+        toast.Text = "Clipboard not supported. Link: "..DISCORD_LINK
     end
 end)
 
-LinkBtn.MouseButton1Click:Connect(function()
+linkBtn.MouseButton1Click:Connect(function()
     if copyToClipboard(DISCORD_LINK) then
-        Toast.Text = "✨ Link copied: discord.gg/chilli-hub"
+        toast.Text = "Link copied: frostnova.hub/secure"
     else
-        Toast.Text = "📋 Clipboard unsupported. Link: discord.gg/chilli-hub"
+        toast.Text = "Clipboard not supported. Link: frostnova.hub/secure"
     end
 end)
 
-CloseButton.MouseButton1Click:Connect(function()
-    TweenService:Create(MainFrame, TweenInfo.new(0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {
-        Size = UDim2.new(0, 0, 0, 0),
-        BackgroundTransparency = 1
+closeBtn.MouseButton1Click:Connect(function()
+    TweenService:Create(card, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { 
+        Size = UDim2.fromOffset(0, 0),
+        BackgroundTransparency = 1 
     }):Play()
-    task.wait(0.2)
-    ScreenGui:Destroy()
+    task.delay(0.2, function()
+        hubGui:Destroy()
+    end)
 end)
 
--- Window Entrance Animation
-MainFrame.Size = UDim2.new(0, 0, 0, 0)
-TweenService:Create(MainFrame, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-    Size = UDim2.new(0, 400, 0, 240)
+copyBtn.MouseEnter:Connect(function()
+    TweenService:Create(copyBtn, TweenInfo.new(0.2), { BackgroundTransparency = 0 }):Play()
+end)
+copyBtn.MouseLeave:Connect(function()
+    TweenService:Create(copyBtn, TweenInfo.new(0.2), { BackgroundTransparency = 0.1 }):Play()
+end)
+
+closeBtn.MouseEnter:Connect(function()
+    TweenService:Create(closeBtn, TweenInfo.new(0.2), { BackgroundTransparency = 0.1 }):Play()
+end)
+closeBtn.MouseLeave:Connect(function()
+    TweenService:Create(closeBtn, TweenInfo.new(0.2), { BackgroundTransparency = 0.3 }):Play()
+end)
+
+card.Size = UDim2.fromOffset(360, 210)
+card.BackgroundTransparency = 1
+TweenService:Create(card, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { 
+    Size = UDim2.fromOffset(400, 240),
+    BackgroundTransparency = 0.15 
 }):Play()
-
--- =============================================================================
--- 4. Smooth Mobile & Desktop Dragging Engine Support
--- =============================================================================
-local dragging, dragInput, dragStart, startPos
-
-TopBar.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true
-        dragStart = input.Position
-        startPos = MainFrame.Position
-        
-        input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then
-                dragging = false
-            end
-        end)
-    end
-end)
-
-TopBar.InputChanged:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-        dragInput = input
-    end
-end)
-
-UserInputService.InputChanged:Connect(function(input)
-    if input == dragInput and dragging then
-        local delta = input.Position - dragStart
-        MainFrame.Position = UDim2.new(
-            startPos.X.Scale, 
-            startPos.X.Offset + delta.X, 
-            startPos.Y.Scale, 
-            startPos.Y.Offset + delta.Y
-        )
-    end
-end)
