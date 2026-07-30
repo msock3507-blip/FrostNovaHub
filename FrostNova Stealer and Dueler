@@ -1,0 +1,426 @@
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UIS = game:GetService("UserInputService")
+
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
+-- Remove old UI
+pcall(function()
+    PlayerGui:FindFirstChild("FrostNovaHub"):Destroy()
+end)
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "FrostNovaHub"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = PlayerGui
+
+-------------------------------------------------
+-- Main Window
+-------------------------------------------------
+
+local Main = Instance.new("Frame")
+Main.Name = "Main"
+Main.Parent = ScreenGui
+Main.AnchorPoint = Vector2.new(.5,.5)
+Main.Position = UDim2.new(.5,0,.5,0)
+Main.Size = UDim2.fromOffset(680,420)
+
+Main.BackgroundColor3 = Color3.fromRGB(10,18,32)
+Main.BackgroundTransparency = .08
+Main.BorderSizePixel = 0
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(0,18)
+Corner.Parent = Main
+
+local Stroke = Instance.new("UIStroke")
+Stroke.Parent = Main
+Stroke.Color = Color3.fromRGB(120,215,255)
+Stroke.Thickness = 1.5
+Stroke.Transparency = .2
+
+local Gradient = Instance.new("UIGradient")
+Gradient.Parent = Main
+Gradient.Rotation = 45
+Gradient.Color = ColorSequence.new{
+    ColorSequenceKeypoint.new(0,Color3.fromRGB(12,22,40)),
+    ColorSequenceKeypoint.new(.5,Color3.fromRGB(18,35,60)),
+    ColorSequenceKeypoint.new(1,Color3.fromRGB(30,70,120))
+}
+
+-------------------------------------------------
+-- Top Bar
+-------------------------------------------------
+
+local TopBar = Instance.new("Frame")
+TopBar.Parent = Main
+TopBar.Size = UDim2.new(1,0,0,56)
+TopBar.BackgroundTransparency = 1
+
+local Logo = Instance.new("TextLabel")
+Logo.Parent = TopBar
+Logo.BackgroundTransparency = 1
+Logo.Position = UDim2.new(0,18,0,0)
+Logo.Size = UDim2.fromOffset(30,56)
+Logo.Text = "❄"
+Logo.Font = Enum.Font.GothamBlack
+Logo.TextSize = 24
+Logo.TextColor3 = Color3.fromRGB(170,235,255)
+
+local Title = Instance.new("TextLabel")
+Title.Parent = TopBar
+Title.BackgroundTransparency = 1
+Title.Position = UDim2.new(0,55,0,0)
+Title.Size = UDim2.new(1,-110,1,0)
+
+Title.Font = Enum.Font.GothamBlack
+Title.Text = "FrostNova Hub"
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.TextColor3 = Color3.fromRGB(245,250,255)
+Title.TextSize = 22
+
+-------------------------------------------------
+-- Close Button
+-------------------------------------------------
+
+local Close = Instance.new("TextButton")
+Close.Parent = TopBar
+Close.AnchorPoint = Vector2.new(1,.5)
+Close.Position = UDim2.new(1,-18,.5,0)
+Close.Size = UDim2.fromOffset(34,34)
+
+Close.Text = "✕"
+Close.Font = Enum.Font.GothamBold
+Close.TextSize = 18
+
+Close.BackgroundColor3 = Color3.fromRGB(170,60,60)
+Close.TextColor3 = Color3.new(1,1,1)
+
+Instance.new("UICorner",Close).CornerRadius = UDim.new(1,0)
+
+Close.MouseButton1Click:Connect(function()
+    ScreenGui:Destroy()
+end)
+
+-------------------------------------------------
+-- Sidebar
+-------------------------------------------------
+
+local Sidebar = Instance.new("Frame")
+Sidebar.Parent = Main
+Sidebar.Position = UDim2.new(0,0,0,56)
+Sidebar.Size = UDim2.new(0,74,1,-56)
+
+Sidebar.BackgroundColor3 = Color3.fromRGB(15,25,42)
+Sidebar.BorderSizePixel = 0
+
+Instance.new("UICorner",Sidebar).CornerRadius = UDim.new(0,18)
+
+-------------------------------------------------
+-- Content
+-------------------------------------------------
+
+local Content = Instance.new("Frame")
+Content.Parent = Main
+Content.Position = UDim2.new(0,86,0,68)
+Content.Size = UDim2.new(1,-98,1,-80)
+
+Content.BackgroundColor3 = Color3.fromRGB(18,30,50)
+Content.BackgroundTransparency = .1
+Content.BorderSizePixel = 0
+
+Instance.new("UICorner",Content).CornerRadius = UDim.new(0,16)
+
+-------------------------------------------------
+-- Opening Animation
+-------------------------------------------------
+
+Main.Size = UDim2.fromOffset(620,380)
+
+TweenService:Create(
+    Main,
+    TweenInfo.new(.25,Enum.EasingStyle.Back),
+    {
+        Size = UDim2.fromOffset(680,420)
+    }
+):Play()
+-------------------------------------------------
+-- Sidebar Buttons
+-------------------------------------------------
+
+local Tabs = {
+    {"🧠","Stealer"},
+    {"⚔️","Dueler"},
+    {"📊","Stats"},
+    {"⚙️","Settings"}
+}
+
+local Pages = {}
+
+local Layout = Instance.new("UIListLayout")
+Layout.Parent = Sidebar
+Layout.Padding = UDim.new(0,10)
+Layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+Layout.VerticalAlignment = Enum.VerticalAlignment.Center
+
+local function HidePages()
+    for _,Page in pairs(Pages) do
+        Page.Visible = false
+    end
+end
+
+for _,Info in ipairs(Tabs) do
+
+    local Icon = Info[1]
+    local Name = Info[2]
+
+    local Button = Instance.new("TextButton")
+    Button.Parent = Sidebar
+    Button.Size = UDim2.fromOffset(54,54)
+
+    Button.BackgroundColor3 = Color3.fromRGB(22,35,55)
+    Button.AutoButtonColor = false
+    Button.Text = Icon
+    Button.Font = Enum.Font.GothamBold
+    Button.TextSize = 24
+    Button.TextColor3 = Color3.fromRGB(240,245,255)
+
+    Instance.new("UICorner",Button).CornerRadius = UDim.new(1,0)
+
+    local Stroke = Instance.new("UIStroke")
+    Stroke.Parent = Button
+    Stroke.Color = Color3.fromRGB(120,220,255)
+    Stroke.Transparency = .5
+
+    -------------------------------------------------
+    -- Page
+    -------------------------------------------------
+
+    local Page = Instance.new("Frame")
+    Page.Name = Name
+    Page.Parent = Content
+    Page.Size = UDim2.new(1,0,1,0)
+    Page.BackgroundTransparency = 1
+    Page.Visible = false
+
+    Pages[Name] = Page
+
+    local Title = Instance.new("TextLabel")
+    Title.Parent = Page
+    Title.BackgroundTransparency = 1
+    Title.Position = UDim2.new(0,20,0,15)
+    Title.Size = UDim2.new(1,-40,0,40)
+
+    Title.Font = Enum.Font.GothamBlack
+    Title.Text = Name
+    Title.TextXAlignment = Enum.TextXAlignment.Left
+    Title.TextSize = 24
+    Title.TextColor3 = Color3.fromRGB(245,250,255)
+
+    local Subtitle = Instance.new("TextLabel")
+    Subtitle.Parent = Page
+    Subtitle.BackgroundTransparency = 1
+    Subtitle.Position = UDim2.new(0,20,0,48)
+    Subtitle.Size = UDim2.new(1,-40,0,24)
+
+    Subtitle.Font = Enum.Font.Gotham
+    Subtitle.Text = "FrostNova Hub"
+    Subtitle.TextXAlignment = Enum.TextXAlignment.Left
+    Subtitle.TextColor3 = Color3.fromRGB(170,185,205)
+    Subtitle.TextSize = 14
+
+    -------------------------------------------------
+    -- Button Logic
+    -------------------------------------------------
+
+    Button.MouseButton1Click:Connect(function()
+
+        HidePages()
+
+        Page.Visible = true
+
+        TweenService:Create(
+            Button,
+            TweenInfo.new(.15),
+            {
+                BackgroundColor3 = Color3.fromRGB(70,170,255)
+            }
+        ):Play()
+
+    end)
+
+    Button.MouseEnter:Connect(function()
+
+        TweenService:Create(
+            Button,
+            TweenInfo.new(.12),
+            {
+                Size = UDim2.fromOffset(58,58)
+            }
+        ):Play()
+
+    end)
+
+    Button.MouseLeave:Connect(function()
+
+        TweenService:Create(
+            Button,
+            TweenInfo.new(.12),
+            {
+                Size = UDim2.fromOffset(54,54)
+            }
+        ):Play()
+
+    end)
+
+end
+
+HidePages()
+
+Pages["Stealer"].Visible = true
+-------------------------------------------------
+-- Dragging
+-------------------------------------------------
+
+local dragging = false
+local dragStart
+local startPos
+
+TopBar.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch then
+
+		dragging = true
+		dragStart = input.Position
+		startPos = Main.Position
+
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+UIS.InputChanged:Connect(function(input)
+
+	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+		or input.UserInputType == Enum.UserInputType.Touch) then
+
+		local delta = input.Position - dragStart
+
+		Main.Position = UDim2.new(
+			startPos.X.Scale,
+			startPos.X.Offset + delta.X,
+			startPos.Y.Scale,
+			startPos.Y.Offset + delta.Y
+		)
+	end
+end)
+
+-------------------------------------------------
+-- Minimize Button
+-------------------------------------------------
+
+local Minimize = Instance.new("TextButton")
+Minimize.Parent = TopBar
+Minimize.Size = UDim2.fromOffset(34,34)
+Minimize.Position = UDim2.new(1,-60,.5,-17)
+
+Minimize.Text = "—"
+Minimize.Font = Enum.Font.GothamBold
+Minimize.TextSize = 20
+
+Minimize.BackgroundColor3 = Color3.fromRGB(70,170,255)
+Minimize.TextColor3 = Color3.new(1,1,1)
+Minimize.BorderSizePixel = 0
+
+Instance.new("UICorner",Minimize).CornerRadius = UDim.new(1,0)
+
+local Snowflake = Instance.new("TextButton")
+Snowflake.Parent = ScreenGui
+Snowflake.Visible = false
+Snowflake.AnchorPoint = Vector2.new(.5,.5)
+Snowflake.Position = UDim2.new(.1,0,.5,0)
+Snowflake.Size = UDim2.fromOffset(54,54)
+
+Snowflake.Text = "❄"
+Snowflake.Font = Enum.Font.GothamBlack
+Snowflake.TextSize = 24
+
+Snowflake.BackgroundColor3 = Color3.fromRGB(70,170,255)
+Snowflake.TextColor3 = Color3.new(1,1,1)
+Snowflake.BorderSizePixel = 0
+
+Instance.new("UICorner",Snowflake).CornerRadius = UDim.new(1,0)
+
+Minimize.MouseButton1Click:Connect(function()
+
+	TweenService:Create(Main,TweenInfo.new(.2),{
+		Size = UDim2.fromOffset(0,0)
+	}):Play()
+
+	task.wait(.2)
+
+	Main.Visible = false
+	Snowflake.Visible = true
+
+end)
+
+Snowflake.MouseButton1Click:Connect(function()
+
+	Main.Visible = true
+
+	Main.Size = UDim2.fromOffset(0,0)
+
+	TweenService:Create(Main,TweenInfo.new(.25,Enum.EasingStyle.Back),{
+		Size = UDim2.fromOffset(680,420)
+	}):Play()
+
+	Snowflake.Visible = false
+
+end)
+
+-------------------------------------------------
+-- Notification Function
+-------------------------------------------------
+
+local function Notify(title,text)
+
+	local Note = Instance.new("TextLabel")
+	Note.Parent = ScreenGui
+
+	Note.AnchorPoint = Vector2.new(.5,0)
+	Note.Position = UDim2.new(.5,0,-.1,0)
+	Note.Size = UDim2.fromOffset(300,60)
+
+	Note.BackgroundColor3 = Color3.fromRGB(20,35,55)
+	Note.TextColor3 = Color3.new(1,1,1)
+	Note.Font = Enum.Font.GothamBold
+	Note.TextSize = 16
+
+	Note.Text = title .. "\n" .. text
+
+	Instance.new("UICorner",Note).CornerRadius = UDim.new(0,14)
+
+	TweenService:Create(Note,TweenInfo.new(.25),{
+		Position = UDim2.new(.5,0,.04,0)
+	}):Play()
+
+	task.delay(3,function()
+
+		TweenService:Create(Note,TweenInfo.new(.25),{
+			Position = UDim2.new(.5,0,-.1,0)
+		}):Play()
+
+		task.wait(.25)
+
+		Note:Destroy()
+
+	end)
+
+end
+
+Notify("❄ FrostNova Hub","UI Loaded Successfully")
