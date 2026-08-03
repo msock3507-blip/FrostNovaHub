@@ -1,0 +1,976 @@
+--[[
+    FrostNova Hub: Code Redeemer (Delta Executor + Amir Solver Integration)
+    Code Detection, Auto Submit, and Riddle/AI Solving
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+
+local lp = Players.LocalPlayer
+local playerGui = lp:WaitForChild("PlayerGui")
+
+local enabled = true
+local seen = {}
+local focusedBox = nil
+local watched = {}
+
+local ANTHROPIC_KEY = "uprl"
+
+--==================================================
+-- FROSTNOVA THEME
+--==================================================
+
+local T = {
+    BG = Color3.fromRGB(12, 12, 16),
+    Card = Color3.fromRGB(18, 18, 26),
+    Border = Color3.fromRGB(45, 20, 20),
+
+    Accent = Color3.fromRGB(220, 30, 30),
+    Green = Color3.fromRGB(70, 210, 100),
+    Red = Color3.fromRGB(255, 70, 70),
+    Yellow = Color3.fromRGB(255, 195, 50),
+
+    White = Color3.fromRGB(235, 235, 250),
+    Dim = Color3.fromRGB(90, 90, 115),
+}
+
+local function tween(object, info, properties)
+    TweenService:Create(object, info, properties):Play()
+end
+
+local function corner(parent, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius or 8)
+    c.Parent = parent
+end
+
+local function stroke(parent, color, thickness)
+    local s = Instance.new("UIStroke")
+    s.Color = color or T.Border
+    s.Thickness = thickness or 1
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = parent
+    return s
+end
+
+--==================================================
+-- REMOVE OLD GUI
+--==================================================
+
+pcall(function()
+    if game.CoreGui:FindFirstChild("FrostNovaCodeRedeemer") then
+        game.CoreGui.FrostNovaCodeRedeemer:Destroy()
+    end
+end)
+
+pcall(function()
+    if playerGui:FindFirstChild("FrostNovaCodeRedeemer") then
+        playerGui.FrostNovaCodeRedeemer:Destroy()
+    end
+end)
+
+--==================================================
+-- GUI
+--==================================================
+
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "FrostNovaCodeRedeemer"
+GUI.ResetOnSpawn = false
+GUI.IgnoreGuiInset = true
+GUI.DisplayOrder = 999
+
+-- Safe parenting specifically adapted for mobile executors like Delta
+local ok = pcall(function()
+    if syn and syn.protect_gui then
+        syn.protect_gui(GUI)
+        GUI.Parent = game.CoreGui
+    elseif gethui then
+        GUI.Parent = gethui()
+    else
+        GUI.Parent = game.CoreGui
+    end
+end)
+
+if not ok or not GUI.Parent then
+    GUI.Parent = playerGui
+end
+
+local WIN_W = 215
+
+local Win = Instance.new("Frame")
+Win.Name = "Win"
+Win.Size = UDim2.new(0, WIN_W, 0, 10)
+Win.AutomaticSize = Enum.AutomaticSize.Y
+Win.AnchorPoint = Vector2.new(1, 0)
+Win.Position = UDim2.new(1, -14, 0, 52)
+Win.BackgroundColor3 = T.BG
+Win.BorderSizePixel = 0
+Win.ZIndex = 100
+Win.ClipsDescendants = true
+Win.Parent = GUI
+
+corner(Win, 10)
+
+local WBorder = stroke(Win, T.Accent, 1.4)
+
+local WBG = Instance.new("UIGradient")
+WBG.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(150, 15, 15)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(220, 30, 30)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 15, 15)),
+})
+WBG.Parent = WBorder
+
+RunService.RenderStepped:Connect(function(dt)
+    WBG.Rotation = (WBG.Rotation + dt * 55) % 360
+end)
+
+local WinList = Instance.new("UIListLayout")
+WinList.FillDirection = Enum.FillDirection.Vertical
+WinList.Padding = UDim.new(0, 0)
+WinList.SortOrder = Enum.SortOrder.LayoutOrder
+WinList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+WinList.Parent = Win
+
+--==================================================
+-- HEADER
+--==================================================
+
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 36)
+Header.BackgroundColor3 = Color3.fromRGB(14, 14, 22)
+Header.BorderSizePixel = 0
+Header.LayoutOrder = 1
+Header.Active = true
+Header.ZIndex = 101
+Header.Parent = Win
+
+corner(Header, 10)
+
+local HeaderLine = Instance.new("Frame")
+HeaderLine.Size = UDim2.new(1, 0, 0, 1)
+HeaderLine.Position = UDim2.new(0, 0, 1, 0)
+HeaderLine.BackgroundColor3 = T.Accent
+HeaderLine.BackgroundTransparency = 0.55
+HeaderLine.BorderSizePixel = 0
+HeaderLine.ZIndex = 102
+HeaderLine.Parent = Header
+
+local Logo = Instance.new("Frame")
+Logo.Size = UDim2.new(0, 18, 0, 18)
+Logo.Position = UDim2.new(0, 9, 0.5, -9)
+Logo.BackgroundColor3 = T.Accent
+Logo.BorderSizePixel = 0
+Logo.ZIndex = 103
+Logo.Parent = Header
+
+corner(Logo, 5)
+
+local LogoText = Instance.new("TextLabel")
+LogoText.Size = UDim2.new(1, 0, 1, 0)
+LogoText.BackgroundTransparency = 1
+LogoText.Text = "FN"
+LogoText.TextSize = 9
+LogoText.Font = Enum.Font.GothamBlack
+LogoText.TextColor3 = T.White
+LogoText.ZIndex = 104
+LogoText.Parent = Logo
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(0, 125, 1, 0)
+Title.Position = UDim2.new(0, 31, 0, 0)
+Title.BackgroundTransparency = 1
+Title.RichText = true
+Title.Text = '<font color="rgb(220,30,30)">Frost</font><font color="rgb(255,255,255)">Nova</font> <font color="rgb(160,160,180)" size="9">Hub</font>'
+Title.TextSize = 11
+Title.Font = Enum.Font.GothamBold
+Title.TextColor3 = T.White
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.TextYAlignment = Enum.TextYAlignment.Center
+Title.ZIndex = 102
+Title.Parent = Header
+
+local Toggle = Instance.new("TextButton")
+Toggle.Size = UDim2.new(0, 36, 0, 18)
+Toggle.AnchorPoint = Vector2.new(1, 0.5)
+Toggle.Position = UDim2.new(1, -8, 0.5, 0)
+Toggle.BackgroundColor3 = T.Green
+Toggle.BorderSizePixel = 0
+Toggle.AutoButtonColor = false
+Toggle.Text = "ON"
+Toggle.TextSize = 9
+Toggle.Font = Enum.Font.GothamBold
+Toggle.TextColor3 = Color3.fromRGB(8, 8, 12)
+Toggle.ZIndex = 103
+Toggle.Parent = Header
+
+corner(Toggle, 5)
+
+local ToggleStroke = stroke(Toggle, T.Green, 1)
+
+--==================================================
+-- DRAG
+--==================================================
+
+do
+    local dragging = false
+    local dragStart
+    local startPosition
+    local moved = false
+
+    Header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+
+            dragging = true
+            moved = false
+            dragStart = input.Position
+            startPosition = Win.Position
+        end
+    end)
+
+    Header.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+
+            dragging = false
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if not dragging then
+            return
+        end
+
+        if input.UserInputType ~= Enum.UserInputType.MouseMovement
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+            return
+        end
+
+        local delta = input.Position - dragStart
+
+        if not moved and delta.Magnitude < 5 then
+            return
+        end
+
+        moved = true
+
+        Win.Position = UDim2.new(
+            startPosition.X.Scale,
+            startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y
+        )
+    end)
+end
+
+--==================================================
+-- BODY
+--==================================================
+
+local Body = Instance.new("Frame")
+Body.Size = UDim2.new(1, 0, 0, 0)
+Body.AutomaticSize = Enum.AutomaticSize.Y
+Body.BackgroundTransparency = 1
+Body.BorderSizePixel = 0
+Body.LayoutOrder = 2
+Body.ZIndex = 101
+Body.Parent = Win
+
+local BodyList = Instance.new("UIListLayout")
+BodyList.FillDirection = Enum.FillDirection.Vertical
+BodyList.Padding = UDim.new(0, 5)
+BodyList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+BodyList.Parent = Body
+
+local Padding = Instance.new("UIPadding")
+Padding.PaddingTop = UDim.new(0, 7)
+Padding.PaddingBottom = UDim.new(0, 9)
+Padding.PaddingLeft = UDim.new(0, 8)
+Padding.PaddingRight = UDim.new(0, 8)
+Padding.Parent = Body
+
+--==================================================
+-- STATUS
+--==================================================
+
+local StatusCard = Instance.new("Frame")
+StatusCard.Size = UDim2.new(1, 0, 0, 26)
+StatusCard.BackgroundColor3 = T.Card
+StatusCard.BorderSizePixel = 0
+StatusCard.ZIndex = 102
+StatusCard.Parent = Body
+
+corner(StatusCard, 7)
+stroke(StatusCard, T.Border, 1)
+
+local StatusDot = Instance.new("Frame")
+StatusDot.Size = UDim2.new(0, 6, 0, 6)
+StatusDot.Position = UDim2.new(0, 8, 0.5, -3)
+StatusDot.BackgroundColor3 = T.Dim
+StatusDot.BorderSizePixel = 0
+StatusDot.ZIndex = 103
+StatusDot.Parent = StatusCard
+
+corner(StatusDot, 3)
+
+local StatusText = Instance.new("TextLabel")
+StatusText.Size = UDim2.new(1, -22, 1, 0)
+StatusText.Position = UDim2.new(0, 18, 0, 0)
+StatusText.BackgroundTransparency = 1
+StatusText.Text = "Click the code box first"
+StatusText.TextSize = 10
+StatusText.Font = Enum.Font.GothamMedium
+StatusText.TextColor3 = T.Dim
+StatusText.TextXAlignment = Enum.TextXAlignment.Left
+StatusText.ZIndex = 103
+StatusText.Parent = StatusCard
+
+--==================================================
+-- DETECTED CODE
+--==================================================
+
+local CodeCard = Instance.new("Frame")
+CodeCard.Size = UDim2.new(1, 0, 0, 42)
+CodeCard.BackgroundColor3 = T.Card
+CodeCard.BorderSizePixel = 0
+CodeCard.ZIndex = 102
+CodeCard.Parent = Body
+
+corner(CodeCard, 7)
+
+local CodeStroke = stroke(CodeCard, T.Border, 1)
+
+local SmallText = Instance.new("TextLabel")
+SmallText.Size = UDim2.new(1, -10, 0, 12)
+SmallText.Position = UDim2.new(0, 9, 0, 5)
+SmallText.BackgroundTransparency = 1
+SmallText.Text = "DETECTED CODE"
+SmallText.TextSize = 7
+SmallText.Font = Enum.Font.GothamBold
+SmallText.TextColor3 = T.Dim
+SmallText.TextXAlignment = Enum.TextXAlignment.Left
+SmallText.ZIndex = 103
+SmallText.Parent = CodeCard
+
+local CodeValue = Instance.new("TextLabel")
+CodeValue.Size = UDim2.new(1, -10, 0, 22)
+CodeValue.Position = UDim2.new(0, 9, 0, 17)
+CodeValue.BackgroundTransparency = 1
+CodeValue.Text = "—"
+CodeValue.TextSize = 17
+CodeValue.Font = Enum.Font.GothamBlack
+CodeValue.TextColor3 = T.Dim
+CodeValue.TextXAlignment = Enum.TextXAlignment.Left
+CodeValue.TextYAlignment = Enum.TextYAlignment.Center
+CodeValue.ZIndex = 103
+CodeValue.Parent = CodeCard
+
+--==================================================
+-- RIDDLE CARD (Amir Feature)
+--==================================================
+
+local RiddleCard = Instance.new("Frame")
+RiddleCard.Size = UDim2.new(1, 0, 0, 0)
+RiddleCard.AutomaticSize = Enum.AutomaticSize.Y
+RiddleCard.BackgroundColor3 = Color3.fromRGB(30, 22, 8)
+RiddleCard.BorderSizePixel = 0
+RiddleCard.Visible = false
+RiddleCard.ZIndex = 102
+RiddleCard.Parent = Body
+corner(RiddleCard, 7)
+stroke(RiddleCard, T.Yellow, 1)
+
+local RiddlePad = Instance.new("UIPadding")
+RiddlePad.PaddingTop = UDim.new(0, 5)
+RiddlePad.PaddingBottom = UDim.new(0, 6)
+RiddlePad.PaddingLeft = UDim.new(0, 8)
+RiddlePad.PaddingRight = UDim.new(0, 8)
+RiddlePad.Parent = RiddleCard
+
+local RLL = Instance.new("UIListLayout")
+RLL.FillDirection = Enum.FillDirection.Vertical
+RLL.Padding = UDim.new(0, 2)
+RLL.Parent = RiddleCard
+
+local RTag = Instance.new("TextLabel")
+RTag.Size = UDim2.new(1, 0, 0, 11)
+RTag.BackgroundTransparency = 1
+RTag.Text = "🧩 RIDDLE SOLVER"
+RTag.TextSize = 7
+RTag.Font = Enum.Font.GothamBold
+RTag.TextColor3 = T.Yellow
+RTag.TextXAlignment = Enum.TextXAlignment.Left
+RTag.ZIndex = 103
+RTag.Parent = RiddleCard
+
+local RMsg = Instance.new("TextLabel")
+RMsg.Size = UDim2.new(1, 0, 0, 14)
+RMsg.BackgroundTransparency = 1
+RMsg.Text = ""
+RMsg.TextSize = 10
+RMsg.Font = Enum.Font.GothamMedium
+RMsg.TextColor3 = T.White
+RMsg.TextXAlignment = Enum.TextXAlignment.Left
+RMsg.TextWrapped = true
+RMsg.ZIndex = 103
+RMsg.Parent = RiddleCard
+
+--==================================================
+-- HELPERS
+--==================================================
+
+local function setStatus(text, color)
+    color = color or T.Dim
+
+    StatusText.Text = text
+    StatusText.TextColor3 = color
+    StatusDot.BackgroundColor3 = color
+end
+
+local function showCode(code, color)
+    color = color or T.Accent
+
+    CodeValue.Text = code
+    CodeValue.TextColor3 = color
+
+    tween(
+        CodeStroke,
+        TweenInfo.new(0.1),
+        {Color = color}
+    )
+
+    task.delay(0.6, function()
+        if CodeStroke and CodeStroke.Parent then
+            tween(
+                CodeStroke,
+                TweenInfo.new(0.35),
+                {Color = T.Border}
+            )
+        end
+    end)
+end
+
+local function showRiddle(msg, col)
+    RMsg.Text = msg
+    RMsg.TextColor3 = col or T.White
+    RiddleCard.Visible = true
+end
+
+local function hideRiddle()
+    RiddleCard.Visible = false
+end
+
+--==================================================
+-- TOGGLE
+--==================================================
+
+Toggle.MouseButton1Click:Connect(function()
+
+    enabled = not enabled
+
+    if enabled then
+
+        Toggle.Text = "ON"
+        Toggle.BackgroundColor3 = T.Green
+        ToggleStroke.Color = T.Green
+        Toggle.TextColor3 = Color3.fromRGB(8, 8, 12)
+
+        if focusedBox then
+            setStatus("Ready — watching", T.Green)
+        else
+            setStatus("Click the code box first", T.Dim)
+        end
+
+    else
+
+        Toggle.Text = "OFF"
+        Toggle.BackgroundColor3 = T.Red
+        ToggleStroke.Color = T.Red
+        Toggle.TextColor3 = T.White
+
+        setStatus("Paused", T.Dim)
+    end
+end)
+
+--==================================================
+-- CODE BOX FOCUS
+--==================================================
+
+UserInputService.TextBoxFocused:Connect(function(box)
+
+    focusedBox = box
+
+    if enabled then
+        setStatus("Ready — watching", T.Green)
+    end
+end)
+
+UserInputService.TextBoxFocusReleased:Connect(function(box)
+
+    if focusedBox == box then
+        focusedBox = nil
+
+        if enabled then
+            setStatus("Click the code box first", T.Dim)
+        end
+    end
+end)
+
+--==================================================
+-- CODE VALIDATION
+--==================================================
+
+local function cleanCode(text)
+
+    if not text then
+        return nil
+    end
+
+    text = tostring(text)
+
+    text = text:gsub("[`\"']", "")
+    text = text:gsub("^%s+", "")
+    text = text:gsub("%s+$", "")
+
+    if #text < 2 or #text > 64 then
+        return nil
+    end
+
+    if text:find("%s") then
+        return nil
+    end
+
+    if not text:match("^[A-Za-z0-9_%-]+$") then
+        return nil
+    end
+
+    if not text:match("[%w]") then
+        return nil
+    end
+
+    return text
+end
+
+--==================================================
+-- RIDDLE & AI SOLVING (Amir Functions)
+--==================================================
+
+local RIDDLE_KW = {
+    "when was", "how old", "what year", "what month", "birthday", "age of",
+    "released", "release date", "hint", "riddle", "figure out", "guess",
+    "first letter", "combine", "spell", "backwards", "months", "years",
+    "old is", "how many", "what is", "do you know", "can you", "which month",
+    "which year", "how long", "since when",
+}
+
+local function isRiddle(txt)
+    local l = txt:lower()
+    for _, p in ipairs(RIDDLE_KW) do
+        if l:find(p, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+local SAB = {rm = "MAY", ry = "2024", rf = "MAY2024", sa = "24", c = "MAY24"}
+
+local function solveLocal(txt)
+    local l = txt:lower()
+    if (l:find("month") or l:find("when")) and (l:find("sab") or l:find("steal") or l:find("releas")) then return SAB.rm end
+    if l:find("year") and (l:find("sab") or l:find("releas")) then return SAB.ry end
+    if (l:find("when") or l:find("date")) and (l:find("sab") or l:find("steal") or l:find("releas")) then return SAB.rf end
+    if (l:find("age") or l:find("old")) and l:find("sammy") then return SAB.sa end
+    if (l:find("age") or l:find("old")) and (l:find("month") or l:find("when") or l:find("releas")) then return SAB.c end
+    if l:find("may") and l:find("24") then return SAB.c end
+    return nil
+end
+
+local function callAI(prompt)
+    if not ANTHROPIC_KEY or ANTHROPIC_KEY == "" then return nil end
+    local ok, result = pcall(function()
+        local body = HttpService:JSONEncode({
+            model = "claude-sonnet-4-6",
+            max_tokens = 40,
+            system = "Decode Roblox promo codes for Steal a Brainrot (SAB). SAB released May 2024. Sammy is 24. Output ONLY the code uppercase no spaces nothing else.",
+            messages = {{role = "user", content = prompt}}
+        })
+        local resp = HttpService:RequestAsync({
+            Url = "https://api.anthropic.com/v1/messages",
+            Method = "POST",
+            Headers = {
+                ["Content-Type"] = "application/json",
+                ["x-api-key"] = ANTHROPIC_KEY,
+                ["anthropic-version"] = "2023-06-01",
+            },
+            Body = body,
+        })
+        if resp.StatusCode == 200 then
+            local data = HttpService:JSONDecode(resp.Body)
+            if data and data.content and data.content[1] then return data.content[1].text end
+        end
+        return nil
+    end)
+    if ok and result then return tostring(result):match("^%s*([A-Z0-9_%-]+)%s*$") end
+    return nil
+end
+
+--==================================================
+-- AUTO SUBMIT
+--==================================================
+
+local function submitCode(code)
+
+    if not enabled then
+        return
+    end
+
+    if not focusedBox then
+        showCode(code, T.Yellow)
+        setStatus("Code found — click code box", T.Yellow)
+        return
+    end
+
+    if not focusedBox.Parent then
+        focusedBox = nil
+        showCode(code, T.Yellow)
+        setStatus("Code box unavailable", T.Yellow)
+        return
+    end
+
+    focusedBox.Text = code
+
+    showCode(code, T.Green)
+    setStatus("Submitting " .. code, T.Green)
+
+    task.defer(function()
+
+        if not focusedBox then
+            return
+        end
+
+        if not focusedBox.Parent then
+            return
+        end
+
+        pcall(function()
+            focusedBox:ReleaseFocus(true)
+        end)
+
+        setStatus("Submitted " .. code, T.Green)
+
+        task.delay(1.25, function()
+
+            if enabled and focusedBox == nil then
+                setStatus("Click the code box first", T.Dim)
+            end
+
+        end)
+    end)
+end
+
+--==================================================
+-- DETECTION & PROCESSING
+--==================================================
+
+local function processText(text)
+
+    if not enabled then
+        return
+    end
+
+    if not text or type(text) ~= "string" then
+        return
+    end
+
+    if #text < 2 then
+        return
+    end
+
+    if seen[text] then
+        return
+    end
+
+    seen[text] = true
+
+    task.delay(20, function()
+        seen[text] = nil
+    end)
+
+    if isRiddle(text) then
+        showRiddle("Solving...", T.Yellow)
+        setStatus("Riddle detected...", T.Yellow)
+        local ans = solveLocal(text)
+        if ans then
+            showRiddle("Answer: " .. ans, T.Green)
+            setStatus("Solved: " .. ans, T.Green)
+            submitCode(ans)
+            task.delay(4, hideRiddle)
+            return
+        end
+        showRiddle("Asking AI...", T.Yellow)
+        task.spawn(function()
+            local ai = callAI("Sammy said: \"" .. text .. "\". SAB=May2024,Sammy=24. Code only.")
+            if ai then
+                showRiddle("AI: " .. ai, T.Green)
+                setStatus("AI solved: " .. ai, T.Green)
+                submitCode(ai)
+                task.delay(4, hideRiddle)
+            else
+                showRiddle("Could not solve", T.Red)
+                setStatus("Riddle unsolved", T.Red)
+                task.delay(3, function()
+                    hideRiddle()
+                    setStatus(focusedBox and "Ready — watching" or "Click the code box first", focusedBox and T.Green or T.Dim)
+                end)
+            end
+        end)
+        return
+    end
+
+    local direct = cleanCode(text)
+
+    if direct then
+        submitCode(direct)
+        return
+    end
+
+    for word in text:gmatch("%S+") do
+
+        local code = cleanCode(word)
+
+        if code then
+            submitCode(code)
+            return
+        end
+    end
+end
+
+--==================================================
+-- UI CLASSIFICATION
+--==================================================
+
+local BAD = {
+    "backpack",
+    "inventory",
+    "chatmain",
+    "bubblechat",
+    "overhead",
+    "nametag",
+    "leaderboard",
+    "health",
+    "hud",
+    "hudgui",
+}
+
+local GOOD = {
+    "global",
+    "announce",
+    "notif",
+    "banner",
+    "broadcast",
+    "event",
+    "popup",
+    "alert",
+    "header",
+    "news",
+    "system",
+    "message",
+    "center",
+    "code",
+    "sammy",
+}
+
+local function classify(object)
+
+    local name = (object.Name or ""):lower()
+
+    local parentName = ""
+    local grandParentName = ""
+
+    if object.Parent then
+        parentName = object.Parent.Name:lower()
+
+        if object.Parent.Parent then
+            grandParentName = object.Parent.Parent.Name:lower()
+        end
+    end
+
+    for _, bad in ipairs(BAD) do
+
+        if name:find(bad, 1, true)
+        or parentName:find(bad, 1, true)
+        or grandParentName:find(bad, 1, true) then
+
+            return false
+        end
+    end
+
+    for _, good in ipairs(GOOD) do
+
+        if name:find(good, 1, true)
+        or parentName:find(good, 1, true)
+        or grandParentName:find(good, 1, true) then
+
+            return true
+        end
+    end
+
+    return false
+end
+
+--==================================================
+-- TEXT LABEL WATCHER
+--==================================================
+
+local function watchLabel(object)
+
+    if watched[object] then
+        return
+    end
+
+    watched[object] = true
+
+    object:GetPropertyChangedSignal("Text"):Connect(function()
+
+        if not object.Parent then
+            watched[object] = nil
+            return
+        end
+
+        local text = object.Text or ""
+
+        if classify(object) or isRiddle(text) then
+            processText(text)
+        end
+    end)
+
+    local existing = object.Text or ""
+
+    if (classify(object) or isRiddle(existing)) and #existing > 1 then
+        processText(existing)
+    end
+end
+
+--==================================================
+-- NEW UI OBJECTS
+--==================================================
+
+playerGui.DescendantAdded:Connect(function(object)
+
+    task.defer(function()
+
+        if not object.Parent then
+            return
+        end
+
+        if object:IsA("TextLabel")
+        or object:IsA("TextButton") then
+
+            watchLabel(object)
+        end
+    end)
+end)
+
+--==================================================
+-- EXISTING UI
+--==================================================
+
+for _, object in ipairs(playerGui:GetDescendants()) do
+
+    if object:IsA("TextLabel")
+    or object:IsA("TextButton") then
+
+        task.defer(function()
+            watchLabel(object)
+        end)
+    end
+end
+
+--==================================================
+-- TEXT CHAT
+--==================================================
+
+pcall(function()
+
+    local TextChatService = game:GetService("TextChatService")
+
+    if TextChatService.MessageReceived then
+
+        TextChatService.MessageReceived:Connect(function(message)
+
+            if message then
+                processText(message.Text or "")
+            end
+
+        end)
+    end
+end)
+
+--==================================================
+-- OPTIONAL GAME CODE CONTAINERS
+--==================================================
+
+pcall(function()
+
+    local shared = ReplicatedStorage:FindFirstChild("Shared")
+
+    if not shared then
+        return
+    end
+
+    local flags = shared:FindFirstChild("Flags")
+
+    if not flags then
+        return
+    end
+
+    local codesFlags = flags:FindFirstChild("CodesFlags")
+
+    if not codesFlags then
+        return
+    end
+
+    local function watchValue(object)
+
+        processText(object.Name)
+
+        if object:IsA("StringValue") then
+
+            processText(object.Value)
+
+            object:GetPropertyChangedSignal("Value"):Connect(function()
+                processText(object.Value)
+            end)
+        end
+    end
+
+    codesFlags.ChildAdded:Connect(watchValue)
+
+    for _, object in ipairs(codesFlags:GetChildren()) do
+        watchValue(object)
+    end
+end)
+
+pcall(function()
+    local ctrl = ReplicatedStorage:FindFirstChild("Controllers")
+    if not ctrl then return end
+    local cc = ctrl:FindFirstChild("CodesController")
+    if not cc then return end
+    cc.DescendantAdded:Connect(function(obj)
+        if obj:IsA("StringValue") then processText(tostring(obj.Value)) end
+        processText(obj.Name)
+    end)
+end)
+
+--==================================================
+-- START
+--==================================================
+
+setStatus("Click the code box first", T.Dim)
+showCode("—", T.Dim)
